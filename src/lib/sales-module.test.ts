@@ -2,7 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { ObjectId } from "mongodb";
 import { evaluateAvailability, normalizeStockLines, StockError } from "./inventory-stock";
-import { normalizeUploadRow, partitionUploadRows } from "./inventory-upload";
+import * as XLSX from "xlsx";
+import { normalizeUploadRow, parseSpreadsheet, partitionUploadRows } from "./inventory-upload";
 import { canAcceptLivePing, isLocationAnomaly, isWithinWorkingHours } from "./tracking";
 
 describe("invoice stock deduction rules", () => {
@@ -61,6 +62,40 @@ describe("inventory upload row validation", () => {
     assert.equal(valid.length, 2);
     assert.equal(errors.length, 2);
     assert.ok(errors.some((e) => /negative/i.test(e.error)));
+  });
+});
+
+describe("inventory upload formats", () => {
+  it("reads Tally-style sheets with title rows, names and '510 Nos' quantities", () => {
+    const sheet = XLSX.utils.aoa_to_sheet([
+      ["Daichi International"],
+      ["Stock Summary 1-Oct-2026 to 31-Oct-2026"],
+      ["Particulars", "Closing Quantity"],
+      ["Caltica 11 (Liquid Calcium 11%) 1 Ltr", "1,510 Nos"],
+      ["Magnesium Sulphate", "250 KG"],
+      ["Grand Total", "1,760"],
+    ]);
+    const book = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(book, sheet, "Stock");
+    const buffer = XLSX.write(book, { type: "buffer", bookType: "xlsx" }) as Buffer;
+
+    const { valid, errors } = partitionUploadRows(parseSpreadsheet(buffer, "tally.xlsx"));
+    assert.equal(errors.length, 0);
+    assert.equal(valid.length, 2);
+    assert.equal(valid[0].name, "Caltica 11 (Liquid Calcium 11%) 1 Ltr");
+    assert.equal(valid[0].quantity, 1510);
+    assert.equal(valid[0].unit, "nos");
+    assert.equal(valid[0].row, 4);
+    assert.equal(valid[1].unit, "kg");
+  });
+
+  it("accepts header variants and unit aliases", () => {
+    const row = normalizeUploadRow({ "Item Code": "di-liq-004-1000ml", "Closing Qty": "12", UOM: "Pcs" } as never, 2);
+    assert.ok(row && !("error" in row));
+    if (row && !("error" in row)) {
+      assert.equal(row.sku, "DI-LIQ-004-1000ML");
+      assert.equal(row.unit, "nos");
+    }
   });
 });
 

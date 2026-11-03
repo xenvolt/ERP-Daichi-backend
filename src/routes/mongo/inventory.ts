@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { getDb, Product, InventoryMovement, InventoryUploadLog, ObjectId } from "../../lib/mongodb";
 import { requireAuth, requireRole } from "../../middleware/auth";
-import { parseSpreadsheet, partitionUploadRows } from "../../lib/inventory-upload";
+import { normalizeUnit, parseSpreadsheet, partitionUploadRows } from "../../lib/inventory-upload";
 import { applyInwardMovement, StockError } from "../../lib/inventory-stock";
 import { transferWarehouseStock } from "../../lib/inventory-reservation";
 import { displayCases, grandTotalCases, normalizeUnitsPerCase } from "../../lib/stock-math";
@@ -281,6 +281,12 @@ router.post("/transfer", inventoryRoles, async (req, res) => {
   }
 });
 
+/** Case-insensitive whole-string regex, tolerant of repeated whitespace. */
+function exactCi(value: string): string {
+  const escaped = value.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+");
+  return `^${escaped}$`;
+}
+
 router.post("/upload", requireRole("MANAGEMENT_ADMIN", "PRODUCTION_LOGISTICS"), async (req, res) => {
   try {
     const fileName = String(req.body?.fileName || "inventory-upload.csv");
@@ -303,16 +309,19 @@ router.post("/upload", requireRole("MANAGEMENT_ADMIN", "PRODUCTION_LOGISTICS"), 
     const movements: InventoryMovement[] = [];
 
     for (const row of valid) {
-      const product = await productsCol.findOne({
-        productCode: { $regex: `^${row.sku.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
-      });
+      const product =
+        (await productsCol.findOne({ productCode: { $regex: exactCi(row.sku), $options: "i" } })) ||
+        (row.name
+          ? await productsCol.findOne({ name: { $regex: exactCi(row.name), $options: "i" } })
+          : null);
       if (!product?._id) {
-        rowErrors.push({ row: row.row, sku: row.sku, error: "SKU not found in product master" });
+        rowErrors.push({ row: row.row, sku: row.sku, error: "SKU / product name not found in product master" });
         continue;
       }
-      if (row.unit && product.unitOfMeasure && row.unit !== product.unitOfMeasure.toLowerCase()) {
-        const packing = (product.packingUnit || "").toLowerCase();
-        if (row.unit !== packing && row.unit !== "nos") {
+      if (row.unit && product.unitOfMeasure && row.unit !== normalizeUnit(product.unitOfMeasure)) {
+        const packing = normalizeUnit(product.packingUnit || "");
+        const alternate = normalizeUnit(product.alternateUnit || "");
+        if (row.unit !== packing && row.unit !== alternate && row.unit !== "nos") {
           rowErrors.push({
             row: row.row,
             sku: row.sku,

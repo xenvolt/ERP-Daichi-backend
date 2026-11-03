@@ -1,6 +1,12 @@
 import nodemailer from "nodemailer";
 import { getDb, ObjectId } from "./mongodb";
 
+export type EmailAttachment = {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+};
+
 export type SendEmailInput = {
   to: string;
   cc?: string;
@@ -8,6 +14,7 @@ export type SendEmailInput = {
   html: string;
   emailType: string;
   sentById?: string;
+  attachments?: EmailAttachment[];
 };
 
 interface EmailLogDoc {
@@ -80,6 +87,10 @@ async function sendViaResend(from: string, input: SendEmailInput): Promise<void>
       cc: input.cc || undefined,
       subject: input.subject,
       html: input.html,
+      attachments: input.attachments?.map((file) => ({
+        filename: file.filename,
+        content: file.content.toString("base64"),
+      })),
     }),
   });
 
@@ -141,6 +152,7 @@ export async function sendEmail(input: SendEmailInput) {
         cc: input.cc || undefined,
         subject: input.subject,
         html: input.html,
+        attachments: input.attachments,
       });
     }
     await emailLogsCol.updateOne(

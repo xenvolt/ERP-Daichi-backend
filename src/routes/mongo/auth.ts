@@ -80,6 +80,7 @@ router.post("/login", async (req, res: Response) => {
         employeeId: user.employeeId,
         zoneId: user.zoneId ?? null,
         zoneName: user.zoneName ?? null,
+        phone: user.phone ?? null,
       },
     });
   } catch (error) {
