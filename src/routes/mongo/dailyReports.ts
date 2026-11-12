@@ -45,9 +45,16 @@ function listFilter(req: { user?: { id: string; role: string }; query: Record<st
   return salespersonFilter(req.user!.id);
 }
 
+/** Photos are large; lists carry only flags and the photos come from GET /:id/photos. */
 function serialize(doc: DailyReport) {
+  const { openingOdometerPhoto, ...activity } = doc.activity || ({} as NonNullable<DailyReport["activity"]>);
+  const { closingOdometerPhoto, ...closing } = doc.closing || ({} as NonNullable<DailyReport["closing"]>);
   return {
     ...doc,
+    activity: doc.activity ? activity : undefined,
+    closing: doc.closing ? closing : undefined,
+    hasOpeningOdometerPhoto: Boolean(openingOdometerPhoto),
+    hasClosingOdometerPhoto: Boolean(closingOdometerPhoto),
     id: doc._id?.toString(),
     darId: doc.darId || null,
     dcrId: doc.dcrId || null,
@@ -189,7 +196,7 @@ router.get("/summary", requireRole("MANAGEMENT_ADMIN"), async (req, res) => {
 router.post("/activity", async (req, res) => {
   try {
     const isAdmin = req.user!.role === "MANAGEMENT_ADMIN";
-    const parsed = validateActivity(req.body || {}, { isAdmin });
+    const parsed = validateActivity(req.body || {}, { isAdmin, requirePhoto: true });
     if (parsed.errors.length) {
       return res.status(400).json({ error: parsed.errors[0], errors: parsed.errors });
     }
@@ -287,6 +294,7 @@ router.post("/closing", async (req, res) => {
 
     const parsed = validateClosing(req.body || {}, {
       openingOdometer: existing.activity.openingOdometer ?? null,
+      requirePhoto: true,
     });
     if (parsed.errors.length) {
       return res.status(400).json({ error: parsed.errors[0], errors: parsed.errors });
@@ -311,6 +319,31 @@ router.post("/closing", async (req, res) => {
   } catch (error) {
     console.error("Daily closing POST error:", error);
     return res.status(500).json({ error: "Failed to save Daily Closing Report" });
+  }
+});
+
+/** Odometer photos for one report — own report, or any report for admin. */
+router.get("/:id/photos", async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: "Invalid report id" });
+    }
+    const db = await getDb();
+    const doc = await db.collection<DailyReport>("dailyReports").findOne(
+      { _id: new ObjectId(req.params.id) },
+      { projection: { salespersonId: 1, "activity.openingOdometerPhoto": 1, "closing.closingOdometerPhoto": 1 } }
+    );
+    if (!doc) return res.status(404).json({ error: "Report not found" });
+    if (req.user!.role !== "MANAGEMENT_ADMIN" && doc.salespersonId?.toString() !== req.user!.id) {
+      return res.status(403).json({ error: "Forbidden" });
+    }
+    return res.json({
+      openingOdometerPhoto: doc.activity?.openingOdometerPhoto || null,
+      closingOdometerPhoto: doc.closing?.closingOdometerPhoto || null,
+    });
+  } catch (error) {
+    console.error("Daily report photos GET error:", error);
+    return res.status(500).json({ error: "Failed to fetch photos" });
   }
 });
 

@@ -911,11 +911,15 @@ export interface DailyReportActivity {
   demonstrationPlan: string[];
   farmerMeetingPlan: string[];
   openingOdometer?: number;
+  /** Photo of the odometer at start of day (data URL). */
+  openingOdometerPhoto?: string;
 }
 
 export interface DailyReportClosing {
   submittedAt: Date;
   closingOdometer?: number;
+  /** Photo of the odometer at end of day (data URL). */
+  closingOdometerPhoto?: string;
   placesVisited: string[];
   dealersVisited: { dealerId?: string; dealerName: string }[];
   salesAchievement: number;

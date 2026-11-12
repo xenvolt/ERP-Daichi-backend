@@ -205,7 +205,7 @@ async function generateInvoiceNumber(): Promise<string> {
 
 router.get(
   "/",
-  requireRole("MANAGEMENT_ADMIN", "ACCOUNT", "PRODUCTION_LOGISTICS"),
+  requireRole("MANAGEMENT_ADMIN", "ACCOUNT", "PRODUCTION_LOGISTICS", "SALES_MARKETING"),
   async (req, res) => {
   try {
     const db = await getDb();
@@ -217,6 +217,10 @@ router.get(
     
     if (status && status !== "all") {
       filter.status = status;
+    }
+    // Sales sees invoices only once Accounts has generated (finalized) them — read-only.
+    if (req.user!.role === "SALES_MARKETING") {
+      filter.status = status && status !== "all" && status !== "DRAFT" ? status : { $ne: "DRAFT" };
     }
     
     if (dealerId && ObjectId.isValid(dealerId as string)) {
@@ -260,7 +264,7 @@ router.get(
 
 router.get(
   "/:id",
-  requireRole("MANAGEMENT_ADMIN", "ACCOUNT", "PRODUCTION_LOGISTICS"),
+  requireRole("MANAGEMENT_ADMIN", "ACCOUNT", "PRODUCTION_LOGISTICS", "SALES_MARKETING"),
   async (req, res) => {
   try {
     const db = await getDb();
@@ -278,7 +282,7 @@ router.get(
       invoice = await invoicesCol.findOne({ invoiceNumber: id });
     }
     
-    if (!invoice) {
+    if (!invoice || (req.user!.role === "SALES_MARKETING" && invoice.status === "DRAFT")) {
       return res.status(404).json({ error: "Invoice not found" });
     }
     

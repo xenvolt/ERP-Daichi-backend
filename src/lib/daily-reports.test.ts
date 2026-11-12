@@ -131,3 +131,27 @@ describe("IST day keys", () => {
     assert.equal(dayStartIST("2026-09-15").getTime(), new Date("2026-09-15T00:00:00.000+05:30").getTime());
   });
 });
+
+it("odometer photo is required when requested and must be an image data URL", () => {
+  const base = {
+    placesToVisit: ["Pune"],
+    salesTarget: 1000,
+    collectionTarget: 500,
+    openingOdometer: 100,
+  };
+  const missing = validateActivity(base, { isAdmin: true, requirePhoto: true });
+  assert.ok(missing.errors.includes("Upload a photo of the opening odometer."));
+
+  const bogus = validateActivity({ ...base, openingOdometerPhoto: "javascript:alert(1)" }, { isAdmin: true, requirePhoto: true });
+  assert.ok(bogus.errors.includes("Upload a photo of the opening odometer."));
+
+  const ok = validateActivity({ ...base, openingOdometerPhoto: "data:image/jpeg;base64,AAAA" }, { isAdmin: true, requirePhoto: true });
+  assert.deepEqual(ok.errors, []);
+  assert.equal(ok.data.openingOdometerPhoto, "data:image/jpeg;base64,AAAA");
+
+  const closing = validateClosing(
+    { placesVisited: ["Pune"], salesAchievement: 1, collectionAchievement: 1, closingOdometer: 120 },
+    { openingOdometer: 100, requirePhoto: true }
+  );
+  assert.ok(closing.errors.includes("Upload a photo of the closing odometer."));
+});

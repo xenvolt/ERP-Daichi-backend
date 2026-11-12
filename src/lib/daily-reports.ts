@@ -9,6 +9,7 @@ export type DailyActivityInput = {
   demonstrationPlan?: unknown;
   farmerMeetingPlan?: unknown;
   openingOdometer?: unknown;
+  openingOdometerPhoto?: unknown;
 };
 
 export type FarmerVisitInput = {
@@ -25,6 +26,7 @@ export type DealerVisitInput = {
 export type DailyClosingInput = {
   reportDate?: string;
   closingOdometer?: unknown;
+  closingOdometerPhoto?: unknown;
   placesVisited?: unknown;
   dealersVisited?: unknown;
   salesAchievement?: unknown;
@@ -53,6 +55,16 @@ function asMoney(value: unknown): number | null {
   return Math.round(n * 100) / 100;
 }
 
+/** ~6MB of base64 — the app downscales photos well below this before upload. */
+const MAX_PHOTO_CHARS = 8_000_000;
+
+function asPhoto(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const v = value.trim();
+  if (!/^data:image\/(jpeg|jpg|png|webp|heic|heif);base64,/i.test(v) || v.length > MAX_PHOTO_CHARS) return undefined;
+  return v;
+}
+
 function asOdometer(value: unknown): number | null {
   if (value === "" || value == null) return null;
   const n = Number(value);
@@ -69,6 +81,7 @@ export function normalizeActivity(input: DailyActivityInput) {
     demonstrationPlan: asStringList(input.demonstrationPlan),
     farmerMeetingPlan: asStringList(input.farmerMeetingPlan),
     openingOdometer: asOdometer(input.openingOdometer) ?? undefined,
+    openingOdometerPhoto: asPhoto(input.openingOdometerPhoto),
   };
 }
 
@@ -120,10 +133,14 @@ export function normalizeClosing(input: DailyClosingInput) {
     farmersVisited,
     otherWork: String(input.otherWork || "").trim() || undefined,
     closingOdometer: asOdometer(input.closingOdometer) ?? undefined,
+    closingOdometerPhoto: asPhoto(input.closingOdometerPhoto),
   };
 }
 
-export function validateActivity(input: DailyActivityInput, opts: { isAdmin: boolean; now?: Date }) {
+export function validateActivity(
+  input: DailyActivityInput,
+  opts: { isAdmin: boolean; now?: Date; requirePhoto?: boolean }
+) {
   const errors: string[] = [];
   const now = opts.now || new Date();
   const dateRaw = input.reportDate || now.toISOString();
@@ -137,12 +154,13 @@ export function validateActivity(input: DailyActivityInput, opts: { isAdmin: boo
   if (asMoney(input.salesTarget) == null) errors.push("Sales target must be a number.");
   if (asMoney(input.collectionTarget) == null) errors.push("Collection target must be a number.");
   if (data.openingOdometer == null) errors.push("Opening odometer reading is required.");
+  if (opts.requirePhoto && !data.openingOdometerPhoto) errors.push("Upload a photo of the opening odometer.");
   return { errors, dateKey: key, reportDate: key ? dayStartIST(dateRaw) : null, data };
 }
 
 export function validateClosing(
   input: DailyClosingInput,
-  opts: { openingOdometer?: number | null; now?: Date }
+  opts: { openingOdometer?: number | null; now?: Date; requirePhoto?: boolean }
 ) {
   const errors: string[] = [];
   const data = normalizeClosing(input);
@@ -150,6 +168,7 @@ export function validateClosing(
   if (asMoney(input.salesAchievement) == null) errors.push("Sales achievement must be a number.");
   if (asMoney(input.collectionAchievement) == null) errors.push("Collection achievement must be a number.");
   if (data.closingOdometer == null) errors.push("Closing odometer reading is required.");
+  if (opts.requirePhoto && !data.closingOdometerPhoto) errors.push("Upload a photo of the closing odometer.");
   if (
     data.closingOdometer != null &&
     opts.openingOdometer != null &&
