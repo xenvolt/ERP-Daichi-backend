@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import jwtImport from "jsonwebtoken";
+import { getDb, ObjectId } from "../lib/mongodb";
 
 type JwtApi = {
   sign: typeof jwtImport.sign;
@@ -32,7 +33,7 @@ export function signToken(user: JwtPayload): string {
   return jwtApi().sign(user, secret, { expiresIn: "12h", algorithm: "HS256" });
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction) {
+export async function requireAuth(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) {
     return res.status(401).json({ error: "Unauthorized" });
@@ -40,7 +41,23 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   try {
     const secret = process.env.JWT_SECRET;
     if (!secret) throw new Error("JWT_SECRET is not set");
-    req.user = jwtApi().verify(header.slice(7), secret, { algorithms: ["HS256"] }) as JwtPayload;
+    const payload = jwtApi().verify(header.slice(7), secret, { algorithms: ["HS256"] }) as JwtPayload;
+    if (!ObjectId.isValid(payload.id)) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    const db = await getDb();
+    const user = await db.collection("users").findOne(
+      { _id: new ObjectId(payload.id) },
+      { projection: { status: 1, role: 1 } }
+    );
+    // A deactivated login must stop working immediately, not when the 12-hour token expires.
+    if (!user || (user.status && user.status !== "ACTIVE")) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    req.user = {
+      ...payload,
+      role: typeof user.role === "string" ? user.role : payload.role,
+    };
     next();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

@@ -130,6 +130,10 @@ router.get("/", async (req, res) => {
       ];
     }
 
+    if (req.user!.role === "SALES_MARKETING") {
+      filter.createdById = new ObjectId(req.user!.id);
+    }
+
     const orders = await ordersCol.find(filter).sort({ createdAt: -1 }).limit(limit).toArray();
 
     // Skip dispatch join for lightweight list requests (e.g. dashboard widgets)
@@ -208,6 +212,13 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ error: "Order not found" });
     }
 
+    if (
+      req.user!.role === "SALES_MARKETING" &&
+      order.createdById?.toString() !== req.user!.id
+    ) {
+      return res.status(404).json({ error: "Order not found" });
+    }
+
     const dispatch = await dispatchesCol.findOne({ orderId: order._id! });
     const invoice = await db
       .collection<Invoice>("invoices")
@@ -266,7 +277,25 @@ router.post(
         requestedDeliveryDate,
         specialInstructions,
         status,
+        clientRequestId: rawRequestId,
       } = req.body;
+      const clientRequestId =
+        typeof rawRequestId === "string" && rawRequestId.trim() && rawRequestId.trim().length <= 80
+          ? rawRequestId.trim()
+          : undefined;
+
+      if (clientRequestId) {
+        const existing = await ordersCol.findOne({
+          createdById: new ObjectId(req.user!.id),
+          clientRequestId,
+        });
+        if (existing) {
+          return res.status(200).json({
+            ...existing,
+            id: existing._id?.toString(),
+          });
+        }
+      }
 
       if (!dealerId || !items || items.length === 0) {
         return res.status(400).json({ error: "Dealer and items are required" });
@@ -304,11 +333,27 @@ router.post(
         status: orderStatus,
         createdById: new ObjectId(req.user!.id),
         createdByName: req.user!.email,
+        ...(clientRequestId ? { clientRequestId } : {}),
         createdAt: new Date(),
         updatedAt: new Date(),
       };
 
-      const result = await ordersCol.insertOne(order);
+      let result;
+      try {
+        result = await ordersCol.insertOne(order);
+      } catch (error) {
+        const code = (error as { code?: number }).code;
+        if (code === 11000 && clientRequestId) {
+          const existing = await ordersCol.findOne({
+            createdById: new ObjectId(req.user!.id),
+            clientRequestId,
+          });
+          if (existing) {
+            return res.status(200).json({ ...existing, id: existing._id?.toString() });
+          }
+        }
+        throw error;
+      }
 
       return res.status(201).json({
         ...order,

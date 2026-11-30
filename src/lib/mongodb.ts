@@ -168,6 +168,11 @@ async function createIndexes(): Promise<void> {
   await safeCreateIndex(ordersCol, { createdAt: -1 });
   await safeCreateIndex(ordersCol, { status: 1, createdAt: -1 }, { name: "status_createdAt" });
   await safeCreateIndex(ordersCol, { orderDate: -1 });
+  await safeCreateIndex(
+    ordersCol,
+    { createdById: 1, clientRequestId: 1 },
+    { unique: true, sparse: true, name: "createdBy_clientRequest" }
+  );
 
   const invoicesCol = db.collection("invoices");
   await safeCreateIndex(invoicesCol, { invoiceNumber: 1 }, { unique: true });
@@ -405,6 +410,8 @@ export interface Order {
   stockWarning?: string;
   createdById: ObjectId;
   createdByName?: string;
+  /** Set by the app so a retry of the same tap does not create a second order. */
+  clientRequestId?: string;
   approvedById?: ObjectId;
   approvedByName?: string;
   approvedAt?: Date;

@@ -330,7 +330,7 @@ router.get("/:externalId", async (req, res) => {
       gstNumber: dealer.gstNumber || '',
       gstNo: dealer.gstNumber || '',
       panNumber: dealer.panNumber || '',
-      aadharNumber: dealer.aadharNumber || '',
+      aadharNumber: req.user?.role === "SALES_MARKETING" ? "" : dealer.aadharNumber || "",
       contactPersonName: dealer.contactPersonName || '',
       contactPersonAddress: dealer.contactPersonAddress || '',
       experienceInBusiness: dealer.experienceInBusiness || '',
@@ -353,7 +353,11 @@ router.get("/:externalId", async (req, res) => {
         .map((row, index) => ({ id: `partner-${index}`, ...row })),
       bankAccounts: (dealer.bankAccounts || [])
         .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((row, index) => ({ id: `bank-${index}`, ...row })),
+        .map((row, index) => ({
+          id: `bank-${index}`,
+          ...row,
+          accountNumber: req.user?.role === "SALES_MARKETING" ? "" : row.accountNumber,
+        })),
       infrastructures: (dealer.infrastructures || [])
         .sort((a, b) => a.sortOrder - b.sortOrder)
         .map((row, index) => ({ id: `infra-${index}`, ...row })),

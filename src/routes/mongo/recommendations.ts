@@ -51,7 +51,9 @@ router.get("/", async (req, res) => {
     
     const { q, issueType, startDate, endDate } = req.query;
     
-    const filter: Record<string, unknown> = {};
+    const filter: Record<string, unknown> = {
+      userId: new ObjectId(req.user!.id),
+    };
     
     if (q) {
       filter.$or = [
@@ -113,7 +115,7 @@ router.get("/:id", async (req, res) => {
       recommendation = await recommendationsCol.findOne({ _id: new ObjectId(id) });
     }
     
-    if (!recommendation) {
+    if (!recommendation || recommendation.userId?.toString() !== req.user!.id) {
       return res.status(404).json({ error: "Recommendation not found" });
     }
     

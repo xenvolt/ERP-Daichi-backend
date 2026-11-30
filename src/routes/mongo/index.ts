@@ -21,6 +21,7 @@ import reportsRouter from "./reports";
 import emailsRouter from "./emails";
 import logisticsRouter from "./logistics";
 import statementsRouter from "./statements";
+import accountRouter from "./account";
 
 export const mongoApiRouter = Router();
 
@@ -40,6 +41,7 @@ mongoApiRouter.use("/zones", zonesRouter);
 mongoApiRouter.use("/inventory", inventoryRouter);
 mongoApiRouter.use("/payments", paymentsRouter);
 mongoApiRouter.use("/users", usersRouter);
+mongoApiRouter.use("/account", accountRouter);
 mongoApiRouter.use("/settings", settingsRouter);
 mongoApiRouter.use("/reports", reportsRouter);
 mongoApiRouter.use("/emails", emailsRouter);

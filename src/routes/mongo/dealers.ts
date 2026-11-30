@@ -8,6 +8,16 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireRole("SALES_MARKETING", "MANAGEMENT_ADMIN", "ACCOUNT"));
 
+/** Sales can work with a dealer without seeing identity or bank numbers. */
+function forViewer<T extends Record<string, unknown>>(dealer: T, role?: string): T {
+  if (role !== "SALES_MARKETING") return dealer;
+  const copy = { ...dealer };
+  delete copy.aadharNumber;
+  delete copy.bankAccountNumber;
+  delete copy.ifscCode;
+  return copy;
+}
+
 router.get("/", async (req, res) => {
   try {
     const db = await getDb();
@@ -40,11 +50,11 @@ router.get("/", async (req, res) => {
       .sort({ createdAt: -1 })
       .toArray();
     
-    return res.json(dealers.map((d) => ({
+    return res.json(dealers.map((d) => forViewer({
       ...d,
       id: d._id?.toString(),
       dealerGrade: gradeFromCreditLimit(d.creditLimit),
-    })));
+    }, req.user?.role)));
   } catch (error) {
     console.error("Error fetching dealers:", error);
     return res.status(500).json({ error: "Failed to fetch dealers" });
@@ -70,10 +80,10 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ error: "Dealer not found" });
     }
     
-    return res.json({
+    return res.json(forViewer({
       ...dealer,
       id: dealer._id?.toString(),
-    });
+    }, req.user?.role));
   } catch (error) {
     console.error("Error fetching dealer:", error);
     return res.status(500).json({ error: "Failed to fetch dealer" });
@@ -131,13 +141,40 @@ router.patch(
         return res.status(400).json({ error: "Invalid dealer ID" });
       }
       
-      const updateData = {
+      const updateData: Record<string, unknown> = {
         ...req.body,
         updatedAt: new Date(),
       };
       
       delete updateData._id;
       delete updateData.id;
+
+      if (req.user!.role === "SALES_MARKETING") {
+        const existing = await dealersCol.findOne({ _id: new ObjectId(id) });
+        if (!existing) return res.status(404).json({ error: "Dealer not found" });
+        if (existing.createdById?.toString() !== req.user!.id) {
+          return res.status(403).json({ error: "You can only edit a dealer you added" });
+        }
+        if (existing.status !== "SUBMITTED" && existing.status !== "DRAFT") {
+          return res.status(403).json({ error: "This dealer can no longer be edited" });
+        }
+        for (const key of [
+          "status",
+          "creditLimit",
+          "dealerGrade",
+          "currentOutstanding",
+          "approvedById",
+          "approvedByName",
+          "approvedAt",
+          "createdById",
+          "createdByName",
+          "aadharNumber",
+          "bankAccountNumber",
+          "ifscCode",
+        ]) {
+          delete updateData[key];
+        }
+      }
       
       const result = await dealersCol.findOneAndUpdate(
         { _id: new ObjectId(id) },
@@ -149,10 +186,10 @@ router.patch(
         return res.status(404).json({ error: "Dealer not found" });
       }
       
-      return res.json({
+      return res.json(forViewer({
         ...result,
         id: result._id?.toString(),
-      });
+      }, req.user?.role));
     } catch (error) {
       console.error("Error updating dealer:", error);
       return res.status(500).json({ error: "Failed to update dealer" });
