@@ -97,9 +97,15 @@ app.use((_req, res) => {
   res.status(404).json({ error: "Not found" });
 });
 
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  console.error("Unhandled error:", err.message);
+app.use((err: Error & { status?: number; expose?: boolean }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (res.headersSent) return;
+  // Request errors from body parsing (malformed JSON, body too large) are the client's, not the server's.
+  if (err.expose && err.status && err.status >= 400 && err.status < 500) {
+    const message = err.status === 400 ? "Invalid JSON in request body" : err.message;
+    res.status(err.status).json({ error: message });
+    return;
+  }
+  console.error("Unhandled error:", err.message);
   res.status(500).json({ error: "Internal server error" });
 });
 
