@@ -22,6 +22,7 @@ import emailsRouter from "./emails";
 import logisticsRouter from "./logistics";
 import statementsRouter from "./statements";
 import accountRouter from "./account";
+import fieldMonitorRouter from "./fieldMonitor";
 
 export const mongoApiRouter = Router();
 
@@ -48,4 +49,5 @@ mongoApiRouter.use("/emails", emailsRouter);
 mongoApiRouter.use("/logistics", logisticsRouter);
 mongoApiRouter.use("/statements", statementsRouter);
 mongoApiRouter.use("/daily-reports", dailyReportsRouter);
+mongoApiRouter.use("/field-monitor", fieldMonitorRouter);
 mongoApiRouter.use(fieldRouter);
