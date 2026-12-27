@@ -111,7 +111,7 @@ async function salespeople(db: Db, onlyId?: string) {
     .collection<User>("users")
     .find(
       { role: "SALES_MARKETING", ...(onlyId ? { _id: new ObjectId(onlyId) } : {}) },
-      { projection: { fullName: 1, email: 1, phone: 1, employeeId: 1, zoneName: 1, status: 1 } }
+      { projection: { fullName: 1, email: 1, phone: 1, employeeId: 1, zoneName: 1, status: 1, hideFromMonitor: 1 } }
     )
     .sort({ fullName: 1 })
     .toArray();
@@ -125,6 +125,7 @@ const personOut = (u: User) => ({
   employeeId: u.employeeId || "",
   zoneName: u.zoneName || "",
   status: u.status,
+  hidden: Boolean(u.hideFromMonitor),
 });
 
 /** GET /api/field-monitor/team?date=YYYY-MM-DD: one row per salesperson for the day. */
@@ -297,6 +298,23 @@ router.get("/people/:id/day", async (req, res) => {
   } catch (error) {
     console.error("Field monitor day GET error:", error);
     return res.status(500).json({ error: "Failed to load the day" });
+  }
+});
+
+/** POST /api/field-monitor/people/:id/visibility { hidden }: hide a test or reviewer account from the monitor, or show it again. */
+router.post("/people/:id/visibility", async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) return res.status(400).json({ error: "Invalid salesperson id" });
+    if (typeof req.body?.hidden !== "boolean") return res.status(400).json({ error: "hidden must be true or false" });
+    const db = await getDb();
+    const result = await db
+      .collection<User>("users")
+      .updateOne({ _id: new ObjectId(req.params.id), role: "SALES_MARKETING" }, { $set: { hideFromMonitor: req.body.hidden, updatedAt: new Date() } });
+    if (result.matchedCount === 0) return res.status(404).json({ error: "Salesperson not found" });
+    return res.json({ id: req.params.id, hidden: req.body.hidden });
+  } catch (error) {
+    console.error("Field monitor visibility POST error:", error);
+    return res.status(500).json({ error: "Failed to update" });
   }
 });
 

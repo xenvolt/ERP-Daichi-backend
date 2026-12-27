@@ -290,6 +290,8 @@ export interface User {
   status: "ACTIVE" | "INACTIVE";
   zoneId?: string;
   zoneName?: string;
+  /** Left out of the admin Sales team monitor (test and reviewer accounts). */
+  hideFromMonitor?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
