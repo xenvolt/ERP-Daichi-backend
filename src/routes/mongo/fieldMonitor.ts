@@ -106,11 +106,14 @@ async function activityIn(db: Db, ids: string[], range: Range) {
   return { reports, tracks, visits, orders, promotions, dealers };
 }
 
+/** Test and Play-review logins, not real salespeople: left out of the team list. */
+const NOT_IN_TEAM = /^\s*(rohit\s+nage|play\s+review)\s*$/i;
+
 async function salespeople(db: Db, onlyId?: string) {
   return db
     .collection<User>("users")
     .find(
-      { role: "SALES_MARKETING", ...(onlyId ? { _id: new ObjectId(onlyId) } : {}) },
+      { role: "SALES_MARKETING", ...(onlyId ? { _id: new ObjectId(onlyId) } : { fullName: { $not: NOT_IN_TEAM } }) },
       { projection: { fullName: 1, email: 1, phone: 1, employeeId: 1, zoneName: 1, status: 1 } }
     )
     .sort({ fullName: 1 })
