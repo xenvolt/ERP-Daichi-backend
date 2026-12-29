@@ -10,6 +10,8 @@ export interface ResolvedDealer {
   contactPersonName?: string;
   contactNumber?: string;
   source: "dealers" | "daichiDealers";
+  /** Deleted by an admin: keep for existing records, refuse new orders. */
+  deleted?: boolean;
 }
 
 export async function findDealerById(dealerId: string): Promise<ResolvedDealer | null> {
@@ -46,6 +48,7 @@ export async function findDealerById(dealerId: string): Promise<ResolvedDealer |
       contactPersonName: d.contactPersonName,
       contactNumber: d.mobileNumber || d.telephoneNumber,
       source: "daichiDealers",
+      deleted: Boolean(d.deletedAt),
     };
   }
 

@@ -9,7 +9,7 @@ export async function loadCompanyStats(): Promise<{ activeDealers: number; produ
   const productsCol = db.collection<Product>("products");
 
   const [totalDealers, products] = await Promise.all([
-    daichiDealersCol.countDocuments(),
+    daichiDealersCol.countDocuments({ deletedAt: { $exists: false } }),
     productsCol.countDocuments({ status: "ACTIVE" }),
   ]);
 

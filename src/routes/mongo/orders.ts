@@ -305,6 +305,9 @@ router.post(
       if (!dealer) {
         return res.status(404).json({ error: "Dealer not found" });
       }
+      if (dealer.deleted) {
+        return res.status(400).json({ error: "This dealer was deleted by an admin. Choose another dealer." });
+      }
 
       const { orderItems, subtotal, taxAmount } = await computeOrderItems(items);
 

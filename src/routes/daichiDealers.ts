@@ -199,7 +199,7 @@ router.get("/", async (req, res) => {
     const approvalStatus = (req.query.approvalStatus as string | undefined) || undefined;
     const q = (req.query.q as string | undefined)?.trim() || undefined;
 
-    const filter: Record<string, unknown> = {};
+    const filter: Record<string, unknown> = { deletedAt: { $exists: false } };
     
     if (status) {
       filter.syncStatus = status;
@@ -304,7 +304,7 @@ router.get("/:externalId", async (req, res) => {
       dealer = await daichiDealersCol.findOne({ _id: new ObjectId(req.params.externalId) });
     }
 
-    if (!dealer) {
+    if (!dealer || dealer.deletedAt) {
       return res.status(404).json({ error: "Daichi dealer not found" });
     }
 
@@ -722,6 +722,30 @@ router.get("/:externalId/documents/download-all", async (req, res) => {
   } catch (error) {
     console.error("Error downloading all Daichi documents:", error);
     return res.status(500).json({ error: "Failed to download all documents" });
+  }
+});
+
+/**
+ * Admin: delete a dealer. It disappears from every dealer list and page and cannot get new orders.
+ * The record is kept (marked deleted) so past invoices, payments and statements stay correct
+ * and the Daichi sync does not bring it back.
+ */
+router.delete("/:id", requireRole("MANAGEMENT_ADMIN"), async (req, res) => {
+  try {
+    const db = await getDb();
+    const daichiDealersCol = db.collection<DaichiDealer>("daichiDealers");
+    const { id } = req.params;
+    const filter = ObjectId.isValid(id) ? { _id: new ObjectId(id) } : { externalId: id };
+    const result = await daichiDealersCol.findOneAndUpdate(
+      { ...filter, deletedAt: { $exists: false } },
+      { $set: { deletedAt: new Date(), deletedByName: req.user!.email, updatedAt: new Date() } },
+      { returnDocument: "after" }
+    );
+    if (!result) return res.status(404).json({ error: "Dealer not found or already deleted" });
+    return res.json({ id: result._id?.toString(), firmName: result.firmName, deleted: true });
+  } catch (error) {
+    console.error("Error deleting Daichi dealer:", error);
+    return res.status(500).json({ error: "Failed to delete dealer" });
   }
 });
 

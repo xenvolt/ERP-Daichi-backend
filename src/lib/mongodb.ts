@@ -707,6 +707,9 @@ export interface DaichiDealer {
   approvedByName?: string;
   approvedAt?: Date;
   rejectionReason?: string;
+  /** Set when an admin deletes the dealer. Kept so invoices still resolve and the Daichi sync does not re-create it. */
+  deletedAt?: Date;
+  deletedByName?: string;
   createdAt: Date;
   updatedAt: Date;
 }

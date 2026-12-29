@@ -80,7 +80,7 @@ router.get("/stats", async (req, res) => {
       dealersCol.countDocuments({ status: "SUBMITTED" }),
       productsCol.estimatedDocumentCount(),
       productsCol.countDocuments({ status: "ACTIVE" }),
-      daichiDealersCol.estimatedDocumentCount(),
+      daichiDealersCol.countDocuments({ deletedAt: { $exists: false } }),
       dispatchesCol.countDocuments({ status: { $nin: ["DELIVERED"] } }),
       dispatchesCol.countDocuments({ status: "DELIVERED" }),
       creditNotesCol.countDocuments({ status: "PENDING_APPROVAL" }),
@@ -98,7 +98,7 @@ router.get("/stats", async (req, res) => {
           },
         })
         .catch(() => 0),
-      daichiDealersCol.countDocuments({ approvalStatus: "PENDING" }),
+      daichiDealersCol.countDocuments({ approvalStatus: "PENDING", deletedAt: { $exists: false } }),
       invoicesCol.countDocuments({
         status: { $nin: ["CANCELLED"] },
         dispatchId: { $exists: false },

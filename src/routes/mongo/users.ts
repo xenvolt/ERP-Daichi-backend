@@ -217,4 +217,43 @@ router.patch("/:id", async (req, res) => {
   }
 });
 
+/**
+ * Admin: delete a login for good. Their existing sessions stop working at once.
+ * Orders, reports and other records they created stay, with their name on them.
+ */
+router.delete("/:id", async (req, res) => {
+  try {
+    if (!ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ error: "Invalid user" });
+    }
+    if (req.user!.id === req.params.id) {
+      return res.status(400).json({ error: "You cannot delete your own account" });
+    }
+    const db = await getDb();
+    const usersCol = db.collection<User>("users");
+    const existing = await usersCol.findOne({ _id: new ObjectId(req.params.id) });
+    if (!existing) {
+      return res.status(404).json({ error: "User not found" });
+    }
+    if (existing.role === "MANAGEMENT_ADMIN") {
+      const admins = await usersCol.countDocuments({ role: "MANAGEMENT_ADMIN", status: "ACTIVE" });
+      if (admins <= 1) {
+        return res.status(400).json({ error: "You cannot delete the last admin" });
+      }
+    }
+    await usersCol.deleteOne({ _id: existing._id });
+    const owner = { $in: [existing._id, existing._id!.toString()] };
+    await Promise.all([
+      db.collection("trackingSessions").updateMany({ userId: owner, active: true }, { $set: { active: false, endedAt: new Date() } }),
+      db
+        .collection("accountDeletionRequests")
+        .updateMany({ userId: owner, status: "OPEN" }, { $set: { status: "DONE", closedAt: new Date(), closedByName: req.user!.email } }),
+    ]);
+    return res.json({ id: req.params.id, deleted: true });
+  } catch (error) {
+    console.error("User DELETE error:", error);
+    return res.status(500).json({ error: "Failed to delete user" });
+  }
+});
+
 export default router;
